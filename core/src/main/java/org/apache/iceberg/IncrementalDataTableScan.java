@@ -133,9 +133,9 @@ class IncrementalDataTableScan extends DataTableScan {
     for (Snapshot snapshot :
         SnapshotUtil.ancestorsBetween(toSnapshotId, fromSnapshotId, table::snapshot)) {
       // for now, incremental scan supports only appends
-      if (snapshot.operation().equals(DataOperations.APPEND)) {
+      if (DataOperations.APPEND.equals(snapshot.operation())) {
         snapshots.add(snapshot);
-      } else if (snapshot.operation().equals(DataOperations.OVERWRITE)) {
+      } else if (DataOperations.OVERWRITE.equals(snapshot.operation())) {
         throw new UnsupportedOperationException(
             String.format(
                 "Found %s operation, cannot support incremental data in snapshots (%s, %s]",

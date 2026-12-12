@@ -108,7 +108,7 @@ class BaseIncrementalAppendScan
     for (Snapshot snapshot :
         SnapshotUtil.ancestorsBetween(
             toSnapshotIdInclusive, fromSnapshotIdExclusive, table::snapshot)) {
-      if (snapshot.operation().equals(DataOperations.APPEND)) {
+      if (DataOperations.APPEND.equals(snapshot.operation())) {
         snapshots.add(snapshot);
       }
     }

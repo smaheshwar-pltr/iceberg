@@ -20,9 +20,16 @@ package org.apache.iceberg;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assumptions.assumeThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
+import org.apache.iceberg.io.CloseableIterable;
 import org.apache.iceberg.relocated.com.google.common.collect.Iterables;
+import org.apache.iceberg.util.JsonUtil;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class TestBaseIncrementalAppendScan
     extends ScanTestBase<IncrementalAppendScan, FileScanTask, CombinedScanTask> {
@@ -30,6 +37,32 @@ public class TestBaseIncrementalAppendScan
   @Override
   protected IncrementalAppendScan newScan() {
     return table.newIncrementalAppendScan();
+  }
+
+  @ParameterizedTest(name = "useLegacyScan = {0}")
+  @ValueSource(booleans = {false, true})
+  void skipsSnapshotsWithoutSummary(boolean useLegacyScan) throws IOException {
+    assumeThat(formatVersion).as("Snapshot summaries are optional in v1").isEqualTo(1);
+
+    table.newFastAppend().appendFile(FILE_A).commit();
+    long startId = table.currentSnapshot().snapshotId();
+    table.newFastAppend().appendFile(FILE_B).commit();
+    table.newFastAppend().appendFile(FILE_C).commit();
+
+    TableMetadata base = readMetadata();
+    JsonNode metadata = JsonUtil.mapper().readTree(TableMetadataParser.toJson(base));
+    metadata.withObject("/snapshots/1").remove("summary");
+    table.ops().commit(base, TableMetadataParser.fromJson(metadata));
+
+    Scan<?, FileScanTask, CombinedScanTask> scan =
+        useLegacyScan
+            ? table.newScan().appendsAfter(startId)
+            : newScan().fromSnapshotExclusive(startId);
+    try (CloseableIterable<FileScanTask> tasks = scan.planFiles()) {
+      assertThat(tasks)
+          .extracting(task -> task.file().location())
+          .containsExactly(FILE_C.location());
+    }
   }
 
   @Test
