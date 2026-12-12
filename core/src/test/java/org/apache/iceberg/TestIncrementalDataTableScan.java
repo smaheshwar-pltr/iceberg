@@ -20,6 +20,7 @@ package org.apache.iceberg;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assumptions.assumeThat;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -97,6 +98,21 @@ public class TestIncrementalDataTableScan extends TestBase {
     assertThat(listener1.event().filter()).isEqualTo(Expressions.alwaysTrue());
     assertThat(listener1.event().tableName()).isEqualTo("test");
     assertThat(listener1.event().isFromSnapshotInclusive()).isFalse();
+  }
+
+  @Test
+  void skipsSnapshotsWithoutSummary() throws IOException {
+    assumeThat(formatVersion).as("Snapshot summaries are optional in v1").isEqualTo(1);
+
+    add(table.newAppend(), files("A"));
+    long startId = table.currentSnapshot().snapshotId();
+    add(table.newAppend(), files("B"));
+    add(table.newAppend(), files("C"));
+    long snapshotCId = table.currentSnapshot().snapshotId();
+    add(table.newAppend(), files("D"));
+    removeSnapshotSummary(snapshotCId);
+
+    assertThat(appendsAfterScan(startId)).containsExactlyInAnyOrder("B", "D");
   }
 
   @Test

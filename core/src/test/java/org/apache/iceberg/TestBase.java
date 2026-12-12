@@ -22,6 +22,8 @@ import static org.apache.iceberg.TestHelpers.V3_AND_BELOW;
 import static org.apache.iceberg.types.Types.NestedField.required;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -51,6 +53,7 @@ import org.apache.iceberg.relocated.com.google.common.collect.Sets;
 import org.apache.iceberg.relocated.com.google.common.io.Files;
 import org.apache.iceberg.types.Conversions;
 import org.apache.iceberg.types.Types;
+import org.apache.iceberg.util.JsonUtil;
 import org.apache.iceberg.util.ScanTaskUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -302,6 +305,22 @@ public class TestBase {
 
   public TableMetadata readMetadata() {
     return TestTables.readMetadata("test");
+  }
+
+  void removeSnapshotSummary(long snapshotId) throws IOException {
+    TableMetadata base = readMetadata();
+    JsonNode metadata = JsonUtil.mapper().readTree(TableMetadataParser.toJson(base));
+    for (JsonNode snapshot : metadata.get(TableMetadataParser.SNAPSHOTS)) {
+      if (JsonUtil.getLong(TableMetadataParser.SNAPSHOT_ID, snapshot) == snapshotId) {
+        ((ObjectNode) snapshot).remove("summary");
+        break;
+      }
+    }
+
+    table.ops().commit(base, TableMetadataParser.fromJson(metadata));
+    assertThat(table.snapshot(snapshotId).operation())
+        .as("Operation for snapshot %s", snapshotId)
+        .isNull();
   }
 
   protected void assertEmptyTable() {
